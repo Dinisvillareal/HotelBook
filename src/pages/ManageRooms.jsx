@@ -115,13 +115,22 @@ export default function ManageRooms() {
     fetchRooms();
     fetchPhysicalRooms();
 
-    axios
-      .get(`${apiUrl}/api/Reservations`, getAuthConfig())
-      .then((res) => {
-        const confirmed = (res.data.$values || res.data).filter((r) => r.status === 'Confirmed');
-        setActiveReservations(confirmed);
-      })
-      .catch((err) => console.error('Error fetching reservations:', err));
+   axios
+  .get(`${apiUrl}/api/Reservations`, getAuthConfig())
+  .then((res) => {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
+    const active = (res.data.$values || res.data).filter((r) => {
+      if (r.status !== 'Confirmed') return false;
+      const checkOut = new Date(r.checkOutDate);
+      checkOut.setHours(0, 0, 0, 0);
+      return checkOut >= today;
+    });
+
+    setActiveReservations(active);
+  })
+  .catch((err) => console.error('Error fetching reservations:', err));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

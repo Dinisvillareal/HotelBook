@@ -82,7 +82,7 @@ export default function CreateReservation() {
       .catch(err => console.error("Could not fetch rooms:", err));
 
     // Fetch Vouchers
-    axios.get(`${apiUrl}/api/Payments/vouchers`, authConfig)
+   axios.get(`${apiUrl}/api/Payments/vouchers/active`, authConfig)
       .then(res => {
         setVouchers(res.data);
       })
@@ -154,6 +154,15 @@ export default function CreateReservation() {
 
  const handleSubmit = (e) => {
     e.preventDefault();
+    const trimmedGuestName = formData.guestName.trim();
+
+if (!trimmedGuestName) {
+
+alert('Please enter a valid guest name.');
+
+return;
+
+}
     setIsLoading(true);
     setMessage(null);
 
