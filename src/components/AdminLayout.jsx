@@ -117,6 +117,8 @@ export default function AdminLayout() {
   const handleLogout = () => {
     sessionStorage.removeItem('jwtToken');
     sessionStorage.removeItem('userRole');
+    localStorage.removeItem('jwtToken');
+    localStorage.removeItem('userRole');
     navigate('/login');
   };
 

@@ -20,6 +20,8 @@ const COLORS = {
   amberSoft: '#FFF3CD',
 };
 
+const ITEMS_PER_PAGE = 5;
+
 const globalStyles = `
   @import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap');
 
@@ -67,6 +69,9 @@ const globalStyles = `
 
   .hb-testi-card { transition: transform 0.2s ease, box-shadow 0.2s ease; }
   .hb-testi-card:hover { transform: translateY(-3px); box-shadow: 0 12px 26px rgba(13,43,38,0.08); }
+
+  .hb-page-btn { transition: background-color 0.15s, color 0.15s, border-color 0.15s; }
+  .hb-page-btn:not(:disabled):hover { background-color: ${COLORS.emeraldSoft} !important; border-color: ${COLORS.emerald} !important; color: ${COLORS.emeraldDark} !important; }
 
   .hb-footer-link:hover { color: ${COLORS.brassLight} !important; }
   .hb-footer-link:focus-visible { outline: 2px solid ${COLORS.brassLight}; outline-offset: 2px; }
@@ -144,11 +149,21 @@ const TESTIMONIALS = [
 export default function LandingPage() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [rooms, setRooms] = useState(FALLBACK_ROOMS);
+  const [checkIn, setCheckIn] = useState('');
+  const [checkOut, setCheckOut] = useState('');
+  const [guests, setGuests] = useState(2);
+  const [availableRooms, setAvailableRooms] = useState([]);
+  const [hasSearched, setHasSearched] = useState(false);
+  const [isSearching, setIsSearching] = useState(false);
+  const [searchError, setSearchError] = useState('');
+  const [currentPage, setCurrentPage] = useState(1);
+
   const navigate = useNavigate();
   const apiUrl = import.meta.env.VITE_API_URL;
+  const todayLocal = new Date().toLocaleDateString('en-CA');
 
-  const token = sessionStorage.getItem('jwtToken');
-  const userRole = sessionStorage.getItem('userRole') || 'Customer';
+  const token = sessionStorage.getItem('jwtToken') || localStorage.getItem('jwtToken');
+  const userRole = sessionStorage.getItem('userRole') || localStorage.getItem('userRole') || 'Customer';
 
   useEffect(() => {
     if (!apiUrl) return;
@@ -158,7 +173,43 @@ export default function LandingPage() {
         if (Array.isArray(data) && data.length > 0) setRooms(data.slice(0, 3));
       })
       .catch(() => { /* keep fallback sample rooms */ });
-  }, []);
+  }, [apiUrl]);
+
+  const handleSearch = async (e) => {
+    e.preventDefault();
+    setSearchError('');
+    setHasSearched(false);
+    setCurrentPage(1);
+
+    if (!checkIn || !checkOut) {
+      setSearchError('Please choose both a check-in and check-out date.');
+      return;
+    }
+    if (new Date(checkOut) <= new Date(checkIn)) {
+      setSearchError('Check-out must be after check-in.');
+      return;
+    }
+
+    setIsSearching(true);
+    try {
+      const res = await axios.get(`${apiUrl}/api/Rooms/available`, {
+        params: { checkIn, checkOut, guests },
+      });
+      setAvailableRooms(res.data.$values || res.data || []);
+      setHasSearched(true);
+    } catch (err) {
+      setSearchError(err.response?.data?.message || 'Could not check availability. Please try again.');
+    } finally {
+      setIsSearching(false);
+    }
+  };
+
+  // Pagination calculations (5 rooms per page)
+  const totalPages = Math.ceil(availableRooms.length / ITEMS_PER_PAGE);
+  const startIndex = (currentPage - 1) * ITEMS_PER_PAGE;
+  const paginatedRooms = availableRooms.slice(startIndex, startIndex + ITEMS_PER_PAGE);
+  const showingStart = availableRooms.length === 0 ? 0 : startIndex + 1;
+  const showingEnd = Math.min(startIndex + ITEMS_PER_PAGE, availableRooms.length);
 
   return (
     <div className="hb-land" style={{ fontFamily: "'Inter', sans-serif", color: COLORS.ink, backgroundColor: COLORS.ivory }}>
@@ -208,7 +259,7 @@ export default function LandingPage() {
             <a href="#rooms" onClick={() => setMobileOpen(false)} style={{ color: COLORS.ink, textDecoration: 'none', fontWeight: 600 }}>Rooms</a>
             <a href="#why" onClick={() => setMobileOpen(false)} style={{ color: COLORS.ink, textDecoration: 'none', fontWeight: 600 }}>Why HotelBook</a>
             <a href="#stories" onClick={() => setMobileOpen(false)} style={{ color: COLORS.ink, textDecoration: 'none', fontWeight: 600 }}>Guest Stories</a>
-            
+
             {token ? (
               <Link to={userRole === 'Customer' ? '/customer' : '/admin'} style={{ padding: '12px', backgroundColor: COLORS.emerald, color: COLORS.ivory, borderRadius: '8px', textDecoration: 'none', fontWeight: 700, textAlign: 'center' }}>
                 Go to Dashboard
@@ -282,41 +333,168 @@ export default function LandingPage() {
 
       {/* FLOATING SEARCH CARD */}
       <div style={{ maxWidth: '1180px', margin: '-92px auto 0 auto', padding: '0 24px', position: 'relative', zIndex: 10 }}>
-        <div className="hb-search-card" style={{
-          display: 'flex', gap: '16px', backgroundColor: COLORS.ivory, borderRadius: '18px',
-          border: `1px solid ${COLORS.border}`, boxShadow: '0 26px 60px rgba(13,43,38,0.16)',
-          padding: '26px', position: 'relative', overflow: 'hidden',
-        }}>
+        <form
+          onSubmit={handleSearch}
+          className="hb-search-card"
+          style={{
+            display: 'flex', gap: '16px', backgroundColor: COLORS.ivory, borderRadius: '18px',
+            border: `1px solid ${COLORS.border}`, boxShadow: '0 26px 60px rgba(13,43,38,0.16)',
+            padding: '26px', position: 'relative', overflow: 'hidden',
+          }}
+        >
           <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: '4px', backgroundColor: COLORS.brass }} />
 
           <div className="hb-search-field" style={{ flex: 1 }}>
             <label style={searchLabelStyle}>Check-in</label>
-            <input type="date" style={searchInputStyle} />
+            <input
+              type="date"
+              value={checkIn}
+              min={todayLocal}
+              onChange={(e) => setCheckIn(e.target.value)}
+              style={searchInputStyle}
+            />
           </div>
           <div className="hb-search-field" style={{ flex: 1 }}>
             <label style={searchLabelStyle}>Check-out</label>
-            <input type="date" style={searchInputStyle} />
+            <input
+              type="date"
+              value={checkOut}
+              min={checkIn || todayLocal}
+              onChange={(e) => setCheckOut(e.target.value)}
+              style={searchInputStyle}
+            />
           </div>
           <div className="hb-search-field" style={{ flex: 1 }}>
             <label style={searchLabelStyle}>Guests</label>
-            <select style={searchInputStyle} defaultValue="2">
-              <option value="1">1 Guest</option>
-              <option value="2">2 Guests</option>
-              <option value="3">3 Guests</option>
-              <option value="4">4+ Guests</option>
+            <select value={guests} onChange={(e) => setGuests(Number(e.target.value))} style={searchInputStyle}>
+              <option value={1}>1 Guest</option>
+              <option value={2}>2 Guests</option>
+              <option value={3}>3 Guests</option>
+              <option value={4}>4 Guests</option>
+              <option value={5}>5 Guests</option>
+              <option value={6}>6 Guests</option>
             </select>
           </div>
           <div className="hb-search-field" style={{ flex: '0 0 auto', display: 'flex', alignItems: 'flex-end' }}>
             <button
-              onClick={() => navigate('/register')}
+              type="submit"
+              disabled={isSearching}
               className="hb-search-btn"
-              style={{ padding: '14px 28px', backgroundColor: COLORS.emerald, color: COLORS.ivory, border: 'none', borderRadius: '8px', fontWeight: 700, fontSize: '14.5px', cursor: 'pointer', fontFamily: "'Inter', sans-serif", whiteSpace: 'nowrap' }}
+              style={{
+                padding: '14px 28px', backgroundColor: COLORS.emerald, color: COLORS.ivory, border: 'none',
+                borderRadius: '8px', fontWeight: 700, fontSize: '14.5px', cursor: isSearching ? 'not-allowed' : 'pointer',
+                fontFamily: "'Inter', sans-serif", whiteSpace: 'nowrap', opacity: isSearching ? 0.7 : 1,
+              }}
             >
-              Check Availability
+              {isSearching ? 'Searching…' : 'Check Availability'}
             </button>
           </div>
-        </div>
+        </form>
       </div>
+
+      {/* AVAILABILITY RESULTS & ERROR (aligned to 1180px) */}
+      {(searchError || hasSearched) && (
+        <div style={{ maxWidth: '1180px', margin: '20px auto 0', padding: '0 24px' }}>
+          {searchError && (
+            <div style={{ padding: '12px 16px', borderRadius: '8px', backgroundColor: '#FFF2F1', color: '#B3413B', fontWeight: 600, fontSize: '14px' }}>
+              {searchError}
+            </div>
+          )}
+
+          {hasSearched && (
+            <div style={{ padding: '24px', backgroundColor: COLORS.ivory, borderRadius: '16px', border: '1px solid #e5e2da', boxShadow: '0 10px 30px rgba(13,43,38,0.06)' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '18px', flexWrap: 'wrap', gap: '10px' }}>
+                <h3 style={{ margin: 0, color: COLORS.ink, fontFamily: "'Fraunces', serif", fontSize: '22px' }}>
+                  Available Rooms ({availableRooms.length})
+                </h3>
+                <span style={{ fontSize: '13.5px', color: '#5c6b66', fontWeight: 500 }}>
+                  {checkIn} &rarr; {checkOut} &middot; {guests} {guests === 1 ? 'Guest' : 'Guests'}
+                </span>
+              </div>
+
+              {availableRooms.length === 0 ? (
+                <p style={{ margin: 0, color: '#5c6b66', fontSize: '15px' }}>
+                  No rooms are available for those dates and guest count. Try adjusting your dates.
+                </p>
+              ) : (
+                <>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: '16px' }}>
+                    {paginatedRooms.map((room) => (
+                      <div key={room.id} style={{ backgroundColor: '#FFFFFF', borderRadius: '12px', padding: '18px', border: '1px solid #e5e2da', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: '12px' }}>
+                        <div>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                            <strong style={{ color: COLORS.ink, fontSize: '16px' }}>Room {room.roomNumber}</strong>
+                            <span style={{ fontSize: '12px', fontWeight: 600, padding: '3px 8px', borderRadius: '999px', backgroundColor: '#EAF3ED', color: COLORS.emerald }}>
+                              Available
+                            </span>
+                          </div>
+                          <p style={{ margin: '6px 0 4px', color: '#5c6b66', fontSize: '14px' }}>
+                            {room.roomType} &middot; Up to {room.capacity} guests
+                          </p>
+                          <p style={{ margin: 0, color: COLORS.emeraldDark, fontWeight: 700, fontSize: '18px', fontFamily: "'Fraunces', serif" }}>
+                            ₱{Number(room.pricePerNight).toLocaleString()} <span style={{ fontSize: '13px', fontWeight: 400, fontFamily: "'Inter', sans-serif", color: '#5c6b66' }}>/ night</span>
+                          </p>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => navigate('/login')}
+                          style={{ width: '100%', padding: '10px', borderRadius: '8px', border: 'none', backgroundColor: COLORS.emerald, color: COLORS.ivory, fontWeight: 600, cursor: 'pointer', fontSize: '14px' }}
+                        >
+                          Sign in to Book
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* PAGINATION CONTROLS */}
+                  {totalPages > 1 && (
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '22px', paddingTop: '16px', borderTop: `1px solid ${COLORS.border}`, flexWrap: 'wrap', gap: '12px' }}>
+                      <span style={{ fontSize: '13.5px', color: '#5c6b66' }}>
+                        Showing <strong>{showingStart}–{showingEnd}</strong> of <strong>{availableRooms.length}</strong> available rooms
+                      </span>
+
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                        <button
+                          type="button"
+                          className="hb-page-btn"
+                          disabled={currentPage === 1}
+                          onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                          style={paginationBtnStyle(false, currentPage === 1)}
+                        >
+                          Previous
+                        </button>
+
+                        {Array.from({ length: totalPages }, (_, i) => i + 1).map((page) => (
+                          <button
+                            key={page}
+                            type="button"
+                            className="hb-page-btn"
+                            onClick={() => setCurrentPage(page)}
+                            style={paginationBtnStyle(page === currentPage, false)}
+                          >
+                            {page}
+                          </button>
+                        ))}
+
+                        <button
+                          type="button"
+                          className="hb-page-btn"
+                          disabled={currentPage === totalPages}
+                          onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+                          style={paginationBtnStyle(false, currentPage === totalPages)}
+                        >
+                          Next
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* FEATURE STRIP */}
       <section id="why" style={{ maxWidth: '1180px', margin: '0 auto', padding: '110px 24px 80px 24px' }}>
@@ -478,6 +656,19 @@ const searchInputStyle = {
   fontSize: '14px', fontFamily: "'Inter', sans-serif", backgroundColor: COLORS.ivory, color: COLORS.ink,
   boxSizing: 'border-box', outline: 'none',
 };
+
+const paginationBtnStyle = (isActive, isDisabled) => ({
+  padding: '8px 13px',
+  borderRadius: '8px',
+  border: `1px solid ${isActive ? COLORS.emerald : '#d8d5cc'}`,
+  backgroundColor: isActive ? COLORS.emerald : '#FFFFFF',
+  color: isActive ? COLORS.ivory : isDisabled ? '#adb5bd' : COLORS.ink,
+  fontWeight: 600,
+  fontSize: '13.5px',
+  cursor: isDisabled ? 'not-allowed' : 'pointer',
+  opacity: isDisabled ? 0.6 : 1,
+  fontFamily: "'Inter', sans-serif",
+});
 
 const footerHeadingStyle = {
   fontSize: '12.5px', fontWeight: 700, color: COLORS.ivory, textTransform: 'uppercase',

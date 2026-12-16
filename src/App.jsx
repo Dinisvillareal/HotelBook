@@ -6,6 +6,7 @@ import axios from 'axios';
 import LandingPage from './pages/LandingPage';
 import Login from './pages/Login';
 import Register from './pages/Register';
+import ForgotPassword from './pages/ForgotPassword';
 import AdminLayout from './components/AdminLayout';
 import CustomerLayout from './components/CustomerLayout';
 
@@ -29,14 +30,20 @@ import UserProfile from './pages/UserProfile';
 // ==========================================
 // AXIOS RESPONSE INTERCEPTOR
 // ==========================================
+if (!sessionStorage.getItem('jwtToken') && localStorage.getItem('jwtToken')) {
+  sessionStorage.setItem('jwtToken', localStorage.getItem('jwtToken'));
+  sessionStorage.setItem('userRole', localStorage.getItem('userRole') || 'Customer');
+}
 
 axios.interceptors.response.use(
   (response) => response,
   (error) => {
     if (error.response && error.response.status === 401) {
       // Clear expired authentication information
-      sessionStorage.removeItem('jwtToken');
-      sessionStorage.removeItem('userRole');
+     sessionStorage.removeItem('jwtToken');
+sessionStorage.removeItem('userRole');
+localStorage.removeItem('jwtToken');
+localStorage.removeItem('userRole');
 
       // Redirect to login
       window.location.href = '/login';
@@ -52,20 +59,44 @@ axios.interceptors.response.use(
 // ==========================================
 
 function ProtectedRoute({ children, allowedRoles }) {
-  const token = sessionStorage.getItem('jwtToken');
-  const userRole = sessionStorage.getItem('userRole');
+  const token = sessionStorage.getItem('jwtToken') || localStorage.getItem('jwtToken');
+  const userRole = sessionStorage.getItem('userRole') || localStorage.getItem('userRole');
 
-  // Check if the user is logged in
-  if (!token) {
+  if (!token || !userRole) {
+    sessionStorage.removeItem('jwtToken');
+    sessionStorage.removeItem('userRole');
+    localStorage.removeItem('jwtToken');
+    localStorage.removeItem('userRole');
     return <Navigate to="/login" replace />;
   }
 
-  // Check if the user's role is authorized
+  // Keep sessionStorage synced for API calls
+  if (!sessionStorage.getItem('jwtToken')) {
+    sessionStorage.setItem('jwtToken', token);
+    sessionStorage.setItem('userRole', userRole);
+  }
+
   if (allowedRoles && !allowedRoles.includes(userRole)) {
-    return <Navigate to="/customer/rooms" replace />;
+    if (userRole === 'Customer') return <Navigate to="/customer" replace />;
+    if (userRole === 'Admin' || userRole === 'FrontDesk') return <Navigate to="/admin" replace />;
+    return <Navigate to="/login" replace />;
   }
 
   return children;
+}
+
+function HomeRoute() {
+  const token = sessionStorage.getItem('jwtToken') || localStorage.getItem('jwtToken');
+  const userRole = sessionStorage.getItem('userRole') || localStorage.getItem('userRole');
+
+  if (token && userRole === 'Customer') {
+    return <Navigate to="/customer" replace />;
+  }
+  if (token && (userRole === 'Admin' || userRole === 'FrontDesk')) {
+    return <Navigate to="/admin" replace />;
+  }
+
+  return <LandingPage />;
 }
 
 
@@ -82,11 +113,13 @@ export default function App() {
         {/* PUBLIC ROUTES */}
         {/* ========================================== */}
 
-        <Route path="/" element={<LandingPage />} />
+        <Route path="/" element={<HomeRoute />} />
 
         <Route path="/login" element={<Login />} />
 
         <Route path="/register" element={<Register />} />
+
+        <Route path="/forgot-password" element={<ForgotPassword />} />
 
 
         {/* ========================================== */}

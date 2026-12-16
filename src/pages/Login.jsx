@@ -1,6 +1,7 @@
 import { Link, useNavigate } from 'react-router-dom';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import axios from 'axios';
+
 
 // ---- Design tokens (boutique-hotel key-tag identity) ----
 const COLORS = {
@@ -61,6 +62,10 @@ const globalStyles = `
     .hb-brand { display: none !important; }
     .hb-form-card { box-shadow: none !important; border: none !important; padding: 0 !important; background: transparent !important; }
   }
+
+  .hb-back-link:hover {
+  color: ${COLORS.emerald} !important;
+}
 `;
 
 function EyeIcon({ open }) {
@@ -109,16 +114,32 @@ const FEATURES = [
   { icon: ShieldIcon, label: 'Secure checkout' },
 ];
 
+
 export default function Login() {
+  
   const [credentials, setCredentials] = useState({ username: '', password: '' });
   const [touched, setTouched] = useState({});
   const [fieldErrors, setFieldErrors] = useState({});
   const [error, setError] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [rememberMe, setRememberMe] = useState(false);
 
+
+  
   const navigate = useNavigate();
   const apiUrl = import.meta.env.VITE_API_URL;
+
+  useEffect(() => {
+  const token = sessionStorage.getItem('jwtToken') || localStorage.getItem('jwtToken');
+  const role = sessionStorage.getItem('userRole') || localStorage.getItem('userRole');
+
+  if (token && role === 'Customer') {
+    navigate('/customer', { replace: true });
+  } else if (token && (role === 'Admin' || role === 'FrontDesk')) {
+    navigate('/admin', { replace: true });
+  }
+}, [navigate]);
 
   const validate = (data) => {
     const errs = {};
@@ -126,6 +147,8 @@ export default function Login() {
     if (!data.password) errs.password = 'Enter your password.';
     return errs;
   };
+
+  
 
   const handleInputChange = (e) => {
     const { name, value } = e.target;
@@ -150,31 +173,36 @@ export default function Login() {
     setIsLoading(true);
     setError(null);
 
-    axios.post(`${apiUrl}/api/Auth/login`, credentials)
-      .then(response => {
-        const token = response.data.token || response.data;
-        sessionStorage.setItem('jwtToken', token);
+    axios.post(`${apiUrl}/api/Auth/login`, { ...credentials, rememberMe })
+  .then(response => {
+    const token = response.data.token || response.data;
+    sessionStorage.setItem('jwtToken', token);
 
-        let finalRole = 'Customer';
-        try {
-          const payload = JSON.parse(atob(token.split('.')[1]));
-          const roleKey = "http://schemas.microsoft.com/ws/2008/06/identity/claims/role";
-          finalRole = payload[roleKey] || payload.role || 'Customer';
-        } catch (e) {
-          console.error("Could not decode token", e);
-        }
+    let finalRole = 'Customer';
+    try {
+      const payload = JSON.parse(atob(token.split('.')[1]));
+      const roleKey = "http://schemas.microsoft.com/ws/2008/06/identity/claims/role";
+      finalRole = payload[roleKey] || payload.role || 'Customer';
+    } catch (e) {
+      console.error("Could not decode token", e);
+    }
 
-        // 2. Save it to session storage exactly ONCE
-        sessionStorage.setItem('userRole', finalRole);
+    sessionStorage.setItem('userRole', finalRole);
 
-        // 3. Traffic cop redirect using the role we just decoded!
-        if (finalRole === 'Customer') {
-          navigate('/customer');
-        } else {
-          // FIX: Send Admin and FrontDesk to /admin instead of /
-          navigate('/admin'); 
-        }        
-      })
+    if (rememberMe) {
+      localStorage.setItem('jwtToken', token);
+      localStorage.setItem('userRole', finalRole);
+    } else {
+      localStorage.removeItem('jwtToken');
+      localStorage.removeItem('userRole');
+    }
+
+    if (finalRole === 'Customer') {
+      navigate('/customer');
+    } else {
+      navigate('/admin');
+    }
+  })
       .catch(err => {
         console.error("Login error:", err);
         if (!err.response) {
@@ -200,6 +228,8 @@ export default function Login() {
     boxSizing: 'border-box',
     transition: 'border-color 0.15s, box-shadow 0.15s',
   });
+
+  
 
   return (
     <div
@@ -316,6 +346,27 @@ export default function Login() {
               overflow: 'hidden',
             }}
           >
+            <Link
+  to="/"
+  className="hb-back-link"
+  style={{
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: '6px',
+    marginBottom: '20px',
+    fontSize: '13.5px',
+    fontWeight: 600,
+    color: COLORS.muted,
+    textDecoration: 'none',
+    transition: 'color 0.15s',
+  }}
+>
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M19 12H5" />
+    <path d="m12 19-7-7 7-7" />
+  </svg>
+  Back to Home
+</Link>
             <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: '4px', backgroundColor: COLORS.brass }} />
 
             <div style={{ marginBottom: '30px' }}>
@@ -373,9 +424,18 @@ export default function Login() {
               </div>
 
               <div>
-                <label htmlFor="password" style={{ display: 'block', marginBottom: '7px', fontSize: '13px', fontWeight: 600, color: COLORS.ink, letterSpacing: '0.01em' }}>
-                  Password
-                </label>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '7px' }}>
+  <label htmlFor="password" style={{ fontSize: '13px', fontWeight: 600, color: COLORS.ink, letterSpacing: '0.01em' }}>
+    Password
+  </label>
+  <Link
+    to="/forgot-password"
+    className="hb-link"
+    style={{ fontSize: '13px', fontWeight: 600, color: COLORS.emerald, textDecoration: 'none' }}
+  >
+    Forgot password?
+  </Link>
+</div>
                 <div style={{ position: 'relative' }}>
                   <input
                     id="password"
@@ -409,6 +469,15 @@ export default function Login() {
                 )}
               </div>
 
+<label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '14px', color: COLORS.ink, cursor: 'pointer', userSelect: 'none' }}>
+  <input
+    type="checkbox"
+    checked={rememberMe}
+    onChange={(e) => setRememberMe(e.target.checked)}
+    style={{ width: '16px', height: '16px', accentColor: COLORS.emerald, cursor: 'pointer' }}
+  />
+  Remember me for 30 days
+</label>
               <button
                 type="submit"
                 disabled={isLoading}
