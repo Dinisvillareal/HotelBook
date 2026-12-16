@@ -102,11 +102,11 @@ export default function ManageReservations() {
   const [error, setError] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
 
-  const [confirmDialog, setConfirmDialog] = useState(null); 
-  const [voucherDialog, setVoucherDialog] = useState(null); 
+  const [confirmDialog, setConfirmDialog] = useState(null);
+  const [voucherDialog, setVoucherDialog] = useState(null);
   const [voucherCode, setVoucherCode] = useState('');
   const [voucherSubmitting, setVoucherSubmitting] = useState(false);
-  const [toast, setToast] = useState(null); 
+  const [toast, setToast] = useState(null);
   const toastTimerRef = useRef(null);
 
   const showToast = (type, message) => {
@@ -123,7 +123,7 @@ export default function ManageReservations() {
   const itemsPerPage = 7;
 
   const apiUrl = import.meta.env.VITE_API_URL;
-  const token = sessionStorage.getItem('jwtToken');
+  const token = sessionStorage.getItem('jwtToken') || localStorage.getItem('jwtToken');
   const authConfig = { headers: { Authorization: `Bearer ${token}` } };
 
   const fetchReservations = () => {
@@ -213,37 +213,43 @@ export default function ManageReservations() {
     });
   };
 
- const filteredReservations = reservations.filter(res => {
-    const matchesBooking = bookingFilter === 'All' || res.status === bookingFilter;
-    const matchesPayment = paymentFilter === 'All' || (res.paymentStatus || 'Pending') === paymentFilter;
+  const filteredReservations = reservations
+    .filter(res => {
+      const matchesBooking = bookingFilter === 'All' || res.status === bookingFilter;
+      const matchesPayment = paymentFilter === 'All' || (res.paymentStatus || 'Pending') === paymentFilter;
 
-    // FIX: Set a fallback display name so we can search for blank online reservations!
-    const displayGuestName = res.guestName || 'Registered Guest';
-    const safeGuestName = displayGuestName.toLowerCase();
-    const safeId = res.id ? res.id.toString() : '';
-    
-    // 1. ADD THIS: Safely grab the room number (or fallback to roomId) as a string
-    const safeRoomNumber = (res.roomNumber || res.roomId || '').toString().toLowerCase();
-    
-    const searchLower = searchQuery.toLowerCase();
+      // Fallback display name so blank online reservations are searchable
+      const displayGuestName = res.guestName || 'Registered Guest';
+      const safeGuestName = displayGuestName.toLowerCase();
+      const safeId = res.id ? res.id.toString() : '';
+      const safeRoomNumber = (res.roomNumber || res.roomId || '').toString().toLowerCase();
 
-    // 2. UPDATE THIS: Add the safeRoomNumber check to the search match
-    const matchesSearch = searchQuery === '' ||
-      safeGuestName.includes(searchLower) ||
-      safeId.includes(searchLower) ||
-      safeRoomNumber.includes(searchLower);
+      const searchLower = searchQuery.toLowerCase();
 
-    return matchesBooking && matchesPayment && matchesSearch;
-  }).sort((a, b) => b.id - a.id);
+      const matchesSearch = searchQuery === '' ||
+        safeGuestName.includes(searchLower) ||
+        safeId.includes(searchLower) ||
+        safeRoomNumber.includes(searchLower);
+
+      return matchesBooking && matchesPayment && matchesSearch;
+    })
+    .sort((a, b) => {
+      // 1. Push Cancelled reservations to the bottom
+      const aCancelled = a.status === 'Cancelled' ? 1 : 0;
+      const bCancelled = b.status === 'Cancelled' ? 1 : 0;
+      if (aCancelled !== bCancelled) {
+        return aCancelled - bCancelled;
+      }
+
+      // 2. Sort newest to oldest (highest ID / most recently booked first)
+      return b.id - a.id;
+    });
 
   const indexOfLastItem = currentPage * itemsPerPage;
   const indexOfFirstItem = indexOfLastItem - itemsPerPage;
   const currentItems = filteredReservations.slice(indexOfFirstItem, indexOfLastItem);
   const totalPages = Math.ceil(filteredReservations.length / itemsPerPage);
 
-  const hasActiveFilters = bookingFilter !== 'All' || paymentFilter !== 'All' || searchQuery !== '';
-
-// eslint-disable-next-line react-hooks/exhaustive-deps
   if (isLoading) {
     return (
       <div className="hb-mres" style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '70vh', color: COLORS.muted, fontFamily: "'Inter', sans-serif" }}>
@@ -274,8 +280,11 @@ export default function ManageReservations() {
         <div className="hb-search-wrap" style={{ flex: '1 1 300px', display: 'flex', alignItems: 'center', backgroundColor: COLORS.pageBg, borderRadius: '8px', border: `1px solid ${COLORS.border}`, padding: '0 15px', transition: 'border-color 0.15s, box-shadow 0.15s' }}>
           <FaSearch color={COLORS.muted} size={14} />
           <input
-            type="text" placeholder="Search guest name, room, or ID…" value={searchQuery} onChange={(e) => { setSearchQuery(e.target.value); setCurrentPage(1); }}
-          style={{ border: 'none', background: 'transparent', padding: '12px', width: '100%', outline: 'none', fontSize: '15px', color: COLORS.text }}
+            type="text"
+            placeholder="Search guest name, room, or ID…"
+            value={searchQuery}
+            onChange={(e) => { setSearchQuery(e.target.value); setCurrentPage(1); }}
+            style={{ border: 'none', background: 'transparent', padding: '12px', width: '100%', outline: 'none', fontSize: '15px', color: COLORS.text }}
           />
         </div>
 
@@ -334,22 +343,22 @@ export default function ManageReservations() {
                 {currentItems.map(res => {
                   const paymentBadge = getBadgeStyle(res.paymentStatus || 'Pending');
                   const bookingBadge = getBadgeStyle(res.status);
+                  const isCancelled = res.status === 'Cancelled' || res.paymentStatus === 'Cancelled';
 
                   return (
                     <tr key={res.id} className="hb-row" style={{ borderBottom: `1px solid ${COLORS.border}`, transition: 'background-color 0.15s' }}>
-                      <td style={{ ...tdStyle, fontWeight: 700, color: COLORS.emerald }}> Room {res.roomNumber || res.roomId}</td>
-                      
-                      {/* FIX: Handle missing Guest Names elegantly in the table */}
-                      <td 
-  title={res.guestName}
-  style={{ ...tdStyle, fontWeight: 600, color: COLORS.ink, maxWidth: '200px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
->
-  {res.guestName ? (
-    res.guestName
-  ) : (
-    <span style={{ color: COLORS.muted, fontStyle: 'italic', fontWeight: 500 }}>Registered Guest</span>
-  )}
-</td>
+                      <td style={{ ...tdStyle, fontWeight: 700, color: COLORS.emerald }}>Room {res.roomNumber || res.roomId}</td>
+
+                      <td
+                        title={res.guestName}
+                        style={{ ...tdStyle, fontWeight: 600, color: COLORS.ink, maxWidth: '200px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
+                      >
+                        {res.guestName ? (
+                          res.guestName
+                        ) : (
+                          <span style={{ color: COLORS.muted, fontStyle: 'italic', fontWeight: 500 }}>Registered Guest</span>
+                        )}
+                      </td>
 
                       <td style={tdStyle}>{formatBeautifulDate(res.checkInDate)}</td>
                       <td style={tdStyle}>{formatBeautifulDate(res.checkOutDate)}</td>
@@ -369,7 +378,7 @@ export default function ManageReservations() {
                           <button title="View Details" className="hb-icon-btn" onClick={() => setViewModalData(res)} style={{ ...actionBtnStyle, backgroundColor: COLORS.pageBg, color: COLORS.text }}>
                             <FaEye />
                           </button>
-                          {res.paymentStatus !== 'Paid' && res.paymentStatus !== 'Cancelled' && (
+                          {res.paymentStatus !== 'Paid' && !isCancelled && (
                             <>
                               <button title="Process Payment" className="hb-icon-btn" onClick={() => handleProcessPayment(res.id)} style={{ ...actionBtnStyle, backgroundColor: COLORS.emeraldSoft, color: COLORS.emeraldDark }}>
                                 <FaCreditCard />
@@ -379,7 +388,7 @@ export default function ManageReservations() {
                               </button>
                             </>
                           )}
-                          {res.paymentStatus !== 'Cancelled' && (
+                          {!isCancelled && (
                             <button title="Cancel Reservation" className="hb-icon-btn" onClick={() => handleCancelReservation(res.id)} style={{ ...actionBtnStyle, backgroundColor: COLORS.roseSoft, color: COLORS.rose }}>
                               <FaTimes />
                             </button>
@@ -429,10 +438,8 @@ export default function ManageReservations() {
             </div>
 
             <div style={{ padding: '25px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
-              
-              {/* FIX: Handle missing Guest Names in the Modal */}
               <div style={modalRowStyle}>
-                <span style={modalLabelStyle}><FaUser size={13} /> Guest Name</span> 
+                <span style={modalLabelStyle}><FaUser size={13} /> Guest Name</span>
                 <strong style={{ color: COLORS.ink }}>
                   {viewModalData.guestName ? (
                     viewModalData.guestName
@@ -472,7 +479,7 @@ export default function ManageReservations() {
         </div>
       )}
 
-      {/* CONFIRM & VOUCHER DIALOGS OMITTED FROM THIS SNIPPET FOR BREVITY (Kept identical to original) */}
+      {/* CONFIRM DIALOG */}
       {confirmDialog && (
         <div
           className="hb-modal-overlay"
@@ -520,6 +527,7 @@ export default function ManageReservations() {
         </div>
       )}
 
+      {/* VOUCHER DIALOG */}
       {voucherDialog && (
         <div
           className="hb-modal-overlay"
@@ -581,6 +589,7 @@ export default function ManageReservations() {
         </div>
       )}
 
+      {/* TOAST */}
       {toast && (
         <div
           className="hb-toast"
